@@ -1,0 +1,81 @@
+name: Deploy AMIGODEV to AfeesHost
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amigodev-afeeshost-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: afeeshost-production
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      AFEESHOST_STATIC_EXPORT: '1'
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Build the portfolio
+        env:
+          NEXT_PUBLIC_EMAILJS_SERVICE_ID: ${{ vars.NEXT_PUBLIC_EMAILJS_SERVICE_ID }}
+          NEXT_PUBLIC_EMAILJS_TEMPLATE_ID: ${{ vars.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID }}
+          NEXT_PUBLIC_EMAILJS_PUBLIC_KEY: ${{ vars.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY }}
+        run: |
+          npm run build
+          cp deploy/afeeshost/.htaccess out/.htaccess
+          test -s out/index.html
+          test -s out/sitemap.xml
+          test -s out/robots.txt
+      - name: Install FTPS client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lftp
+      - name: Publish to the domain-scoped FTPS account
+        env:
+          FTPS_HOST: ${{ vars.AFEESHOST_FTPS_HOST }}
+          FTPS_USER: ${{ secrets.AFEESHOST_FTPS_USER }}
+          LFTP_PASSWORD: ${{ secrets.AFEESHOST_FTPS_PASSWORD }}
+        run: |
+          : "${FTPS_HOST:?Set AFEESHOST_FTPS_HOST on the production environment}"
+          : "${FTPS_USER:?Set AFEESHOST_FTPS_USER on the production environment}"
+          : "${LFTP_PASSWORD:?Set AFEESHOST_FTPS_PASSWORD on the production environment}"
+          lftp --norc --env-password -u "$FTPS_USER" -p 21 "ftp://$FTPS_HOST" <<'LFTP'
+          set cmd:fail-exit yes
+          set net:max-retries 2
+          set net:timeout 20
+          set ftp:passive-mode yes
+          set ftp:ssl-force yes
+          set ftp:ssl-auth TLS
+          set ftp:ssl-protect-data yes
+          set ftp:ssl-protect-list yes
+          set ssl:verify-certificate yes
+          set ftp:list-options -a
+          set xfer:use-temp-file yes
+          mirror --reverse --no-perms out/_next/ /_next/
+          mirror --reverse --no-perms --exclude-glob '_next/' --exclude-glob 'index.html' out/ /
+          put out/index.html -o /index.html
+          bye
+          LFTP
+      - name: Check public HTTPS and canonical redirect
+        run: |
+          curl --fail --silent --show-error --max-time 30 https://www.amigodev.com.ng/robots.txt >/dev/null
+          curl --fail --silent --show-error --max-time 30 https://www.amigodev.com.ng/sitemap.xml >/dev/null
+          canonical=$(curl --silent --show-error --max-time 30 -o /dev/null -w '%{redirect_url}' https://amigodev.com.ng/)
+          test "$canonical" = 'https://www.amigodev.com.ng/'

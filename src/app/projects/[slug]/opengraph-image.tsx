@@ -3,6 +3,8 @@ import { ImageResponse } from "next/og";
 import { getProject, projects } from "@/content/projects";
 import { OgFrame, ogFonts, ogSize } from "@/lib/og";
 
+export const dynamic = "force-static";
+
 export const alt = "Case study by Muftau Idris";
 export const size = ogSize;
 export const contentType = "image/png";

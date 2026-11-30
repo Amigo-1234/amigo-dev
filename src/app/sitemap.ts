@@ -11,6 +11,8 @@ import { posts } from "@/content/writing";
  * src/content/updated.ts). changefreq and priority are left out: Google
  * ignores them, and lastmod is the signal it does use when it is accurate.
  */
+export const dynamic = "force-static";
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const lab = experiments.map((e) => e.href).filter((href) => href !== "/play") as UpdatedPath[];
   const pages: UpdatedPath[] = ["/", "/about", "/projects", "/contact", "/lab", "/play", ...lab];

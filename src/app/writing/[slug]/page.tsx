@@ -7,6 +7,10 @@ import { pageMetadata } from "@/lib/metadata";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
+  if (process.env.AFEESHOST_STATIC_EXPORT === "1" && posts.length === 0) {
+    // Next.js requires one build-time parameter even when all articles return 404.
+    return [{ slug: "__empty__" }];
+  }
   return posts.map((p) => ({ slug: p.slug }));
 }
 
