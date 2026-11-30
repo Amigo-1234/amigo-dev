@@ -32,4 +32,9 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+const staticExportConfig: NextConfig = {
+  output: "export",
+  images: { unoptimized: true },
+};
+
+export default process.env.AFEESHOST_STATIC_EXPORT === "1" ? staticExportConfig : nextConfig;
